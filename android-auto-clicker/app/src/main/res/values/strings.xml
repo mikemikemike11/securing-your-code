@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tap Clicker</string>
+    <string name="service_description">Kailangan ito para makapag-tap ang Tap Clicker sa mga puwestong itinakda mo at para maipakita ang floating panel. Wala itong binabasang laman ng screen.</string>
+</resources>
