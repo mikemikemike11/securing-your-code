@@ -112,6 +112,38 @@ class SequenceRunnerTest {
     }
 
     @Test
+    fun repeatedPressesComeInABurstWithNothingElseInBetween() {
+        val w = FakeWorld()
+        val skill = TapStep(2f, 0f, holdMs = 10, intervalMs = 5_000, repeat = 3, repeatGapMs = 300)
+        runner(w, listOf(step(1, 1_000), skill)).start()
+        w.runUntil(6_000)
+        assertEquals(listOf(0L, 310L, 620L, 5_000L, 5_310L, 5_620L), w.tapsOf(2f))
+        assertTrue(w.taps.filter { it.second in 5_000..5_620 }.all { it.first == 2f })
+        assertEquals(5_630L, w.tapsOf(1f).first { it > 5_000 })
+    }
+
+    @Test
+    fun castingTimePausesEveryOtherSpot() {
+        val w = FakeWorld()
+        val skill = TapStep(2f, 0f, holdMs = 10, intervalMs = 5_000, castMs = 2_000)
+        runner(w, listOf(step(1, 1_000), skill)).start()
+        w.runUntil(8_500)
+        // Skill at 5000, cast until 7010; spot 1 resumes then, with no double tap.
+        assertEquals(listOf(7_010L, 8_010L), w.tapsOf(1f).filter { it > 5_000 })
+    }
+
+    @Test
+    fun cancelledPressInABurstIsRetriedAndStillCountsToThree() {
+        val w = FakeWorld()
+        val skill = TapStep(2f, 0f, holdMs = 10, intervalMs = 5_000, repeat = 3, repeatGapMs = 300)
+        runner(w, listOf(step(1, 1_000), skill)).start()
+        w.runUntil(4_999)
+        w.cancelNext += 2f
+        w.runUntil(6_000)
+        assertEquals(3, w.tapsOf(2f).count { it >= 5_000 })
+    }
+
+    @Test
     fun stopsAfterRequestedTaps() {
         val w = FakeWorld()
         var finished = false

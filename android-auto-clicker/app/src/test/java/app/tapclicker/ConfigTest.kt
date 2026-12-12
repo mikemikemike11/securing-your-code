@@ -8,7 +8,7 @@ class ConfigTest {
     @Test
     fun roundTrips() {
         val c = Config(
-            mutableListOf(Target(10, 20, 250, 30), Target(300, 400, 1000, 500)),
+            mutableListOf(Target(10, 20, 250, 30), Target(300, 400, 300_000, 500, repeat = 3, repeatGapMs = 400, castMs = 2_500)),
             StopRule(StopMode.TAPS, taps = 7, minutes = 3),
         )
         assertEquals(c, Config.parse(c.serialize()))

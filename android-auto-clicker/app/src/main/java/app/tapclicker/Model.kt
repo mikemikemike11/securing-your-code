@@ -7,6 +7,11 @@ data class Target(
     /** Tap this spot every intervalMs, on its own timer. */
     var intervalMs: Long = DEFAULT_INTERVAL_MS,
     var holdMs: Long = DEFAULT_HOLD_MS,
+    /** Presses each time it comes due, repeatGapMs apart. */
+    var repeat: Int = 1,
+    var repeatGapMs: Long = DEFAULT_REPEAT_GAP_MS,
+    /** After its last press, every other target waits this long (skill casting time). */
+    var castMs: Long = 0,
 ) {
     companion object {
         const val DEFAULT_INTERVAL_MS = 1_000L
@@ -14,6 +19,8 @@ data class Target(
         const val MIN_INTERVAL_MS = 10L
         const val MIN_HOLD_MS = 1L
         const val MAX_HOLD_MS = 60_000L
+        const val DEFAULT_REPEAT_GAP_MS = 300L
+        const val MAX_REPEAT = 20
     }
 }
 
@@ -32,7 +39,7 @@ data class Config(
     /** Plain-text format so it needs no JSON library and is easy to test. */
     fun serialize(): String = buildString {
         append("v1|${stop.mode}|${stop.taps}|${stop.minutes}")
-        for (t in targets) append("\n${t.x},${t.y},${t.intervalMs},${t.holdMs}")
+        for (t in targets) append("\n${t.x},${t.y},${t.intervalMs},${t.holdMs},${t.repeat},${t.repeatGapMs},${t.castMs}")
     }
 
     companion object {
@@ -48,12 +55,16 @@ data class Config(
             )
             val targets = lines.drop(1).mapNotNull { line ->
                 val p = line.split(",").map { it.trim().toLongOrNull() }
-                if (p.size != 4 || p.any { it == null }) return@mapNotNull null
+                // 4 fields: saved by older versions; 7: with repeat and casting time.
+                if ((p.size != 4 && p.size != 7) || p.any { it == null }) return@mapNotNull null
                 Target(
                     x = p[0]!!.toInt(),
                     y = p[1]!!.toInt(),
                     intervalMs = p[2]!!.coerceAtLeast(Target.MIN_INTERVAL_MS),
                     holdMs = p[3]!!.coerceIn(Target.MIN_HOLD_MS, Target.MAX_HOLD_MS),
+                    repeat = (p.getOrNull(4) ?: 1L).toInt().coerceIn(1, Target.MAX_REPEAT),
+                    repeatGapMs = (p.getOrNull(5) ?: Target.DEFAULT_REPEAT_GAP_MS).coerceAtLeast(0),
+                    castMs = (p.getOrNull(6) ?: 0L).coerceAtLeast(0),
                 )
             }
             return Config(targets.toMutableList(), stop)

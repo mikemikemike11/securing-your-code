@@ -26,6 +26,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.abs
@@ -121,7 +122,10 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
             val loc = IntArray(2)
             view.getLocationOnScreen(loc)
             val t = config.targets[i]
-            TapStep(loc[0] + view.width / 2f, loc[1] + view.height / 2f, t.holdMs, t.intervalMs)
+            TapStep(
+                loc[0] + view.width / 2f, loc[1] + view.height / 2f, t.holdMs, t.intervalMs,
+                repeat = t.repeat, repeatGapMs = t.repeatGapMs, castMs = t.castMs,
+            )
         }
         // Let taps pass through the markers to the game underneath.
         setMarkersTouchable(false)
@@ -243,7 +247,8 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
     /** Marker shows its number and, smaller, how often it taps (e.g. "2" / "5m"). */
     private fun markerText(index: Int): CharSequence {
         val number = (index + 1).toString()
-        val every = formatInterval(config.targets[index].intervalMs)
+        val t = config.targets[index]
+        val every = formatInterval(t.intervalMs) + if (t.repeat > 1) "×${t.repeat}" else ""
         return SpannableString("$number\n$every").apply {
             setSpan(RelativeSizeSpan(0.7f), number.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
@@ -293,6 +298,9 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
         val unitButtons = TimeUnitChoice.entries.associateWith { radio(it.label).also(units::addView) }
         units.check(unitButtons.getValue(unit).id)
         val hold = numberField(t.holdMs.toString())
+        val repeat = numberField(t.repeat.toString())
+        val repeatGap = numberField(TimeUnitChoice.SECONDS.format(t.repeatGapMs), decimal = true)
+        val cast = numberField(TimeUnitChoice.SECONDS.format(t.castMs), decimal = true)
         showEditor("Target #${index + 1}") { form ->
             form.addView(label("Pindutin bawat:"))
             form.addView(every)
@@ -300,6 +308,13 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
             form.addView(label("Sariling oras ito ng target. Kapag oras na niya, sisingit siya, tapos tuloy ulit ang iba."))
             form.addView(label("Tagal ng pindot (ms) — taasan para sa long-press"))
             form.addView(hold)
+            form.addView(label("Para sa skill:"))
+            form.addView(label("Ilang beses pipindutin bawat oras niya (1 = isang beses)"))
+            form.addView(repeat)
+            form.addView(label("Pagitan ng bawat pindot (segundo)"))
+            form.addView(repeatGap)
+            form.addView(label("Casting time (segundo): hihinto muna ang ibang target pagkatapos ng huling pindot. 0 = wala"))
+            form.addView(cast)
             form.addView(buttonRow(
                 "Burahin" to { removeTarget(index); closeEditor() },
                 "Kanselahin" to { closeEditor() },
@@ -309,6 +324,9 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
                         .coerceAtLeast(Target.MIN_INTERVAL_MS)
                     t.holdMs = (hold.text.toString().toLongOrNull() ?: t.holdMs)
                         .coerceIn(Target.MIN_HOLD_MS, Target.MAX_HOLD_MS)
+                    t.repeat = (repeat.text.toString().toIntOrNull() ?: t.repeat).coerceIn(1, Target.MAX_REPEAT)
+                    t.repeatGapMs = secondsToMs(repeatGap.text.toString(), t.repeatGapMs)
+                    t.castMs = secondsToMs(cast.text.toString(), t.castMs)
                     refreshMarkers()
                     save()
                     closeEditor()
@@ -376,13 +394,22 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
             })
         }
         build(form)
+        val scroll = ScrollView(this).apply { addView(form) }
         val p = overlayParams(0, 0, focusable = true).apply {
+            // Stay within the screen so the form scrolls instead of running off it.
+            flags = flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
             gravity = Gravity.CENTER
             width = (resources.displayMetrics.widthPixels * 0.85).toInt().coerceAtMost(dp(420))
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN
         }
-        wm.addView(form, p)
-        editor = form
+        wm.addView(scroll, p)
+        editor = scroll
+    }
+
+    /** "0" is allowed here (no gap / no casting time); blank or invalid keeps the old value. */
+    private fun secondsToMs(text: String, old: Long): Long {
+        val v = text.trim().replace(',', '.').toDoubleOrNull() ?: return old
+        return if (v <= 0) 0 else Math.round(v * 1000).coerceAtMost(10 * 60_000L)
     }
 
     private fun closeEditor() {

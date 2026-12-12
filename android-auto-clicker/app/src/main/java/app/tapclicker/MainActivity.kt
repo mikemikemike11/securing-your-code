@@ -59,6 +59,8 @@ class MainActivity : Activity() {
                   (hal. bawat 1 segundo, o bawat 5 minuto) at tagal ng pindot.
                 • ▶  simulan. May sariling oras ang bawat target: kapag oras na ng
                   isa, sisingit siya, tapos tuloy ulit ang iba.  ■  ihinto.
+                • Para sa skill: sa settings ng target, itakda kung ilang beses
+                  pipindutin at ang casting time (hihinto muna ang iba).
                 • ⚙  kailan titigil (tuloy-tuloy, ilang tap, o ilang minuto).
                 • ⠿  hilahin para ilipat ang panel.  ✕  isara.
 

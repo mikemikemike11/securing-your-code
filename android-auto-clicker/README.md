@@ -16,6 +16,10 @@ Auto clicker para sa Android, kagaya ng mga nasa Play Store: may **floating pane
 - **I-tap ang isang target** para itakda ang sarili nitong:
   - **Pindutin bawat**: gaano kadalas, sa ms, segundo o minuto. Makikita ito sa ilalim ng numero ng bilog, hal. `5m`.
   - **Tagal ng pindot (ms)**: taasan ito, hal. 800, para sa long-press
+  - **Para sa skill na may casting time:**
+    - **Ilang beses pipindutin**: hal. 3, para siguradong pumasok ang skill. Sunud-sunod ang mga pindot at walang sisingit na ibang target. Makikita ito sa bilog, hal. `5m×3`.
+    - **Pagitan ng bawat pindot (segundo)**: hal. 0.3
+    - **Casting time (segundo)**: pagkatapos ng huling pindot, hihinto muna ang lahat ng ibang target para hindi maputol ang cast. 0 = wala.
 - **May sariling oras ang bawat target.** Halimbawa:
   - #1 bawat 1 segundo: pindot nang pindot
   - #2 bawat 5 minuto
@@ -24,6 +28,8 @@ Auto clicker para sa Android, kagaya ng mga nasa Play Store: may **floating pane
   Tuloy-tuloy si #1. Kapag oras na ni #2 o #3, sisingit sila nang isang tap, tapos tuloy ulit si #1. Hindi naghihintayan ang mga target.
 - Pagka-start, isang beses munang pipindutin ang lahat, at nauuna ang pinakamadalang.
 - Kapag sabay na umabot sa oras ang dalawang target, ang mas madalang ang mauuna.
+- Kapag na-cancel ng Android ang isang tap (hal. nahawakan mo ang screen), uulitin ito pagkalipas ng 0.1 segundo.
+- Hihinto ang ■ sa unang dampi pa lang ng daliri.
 - Habang tumatakbo, lumalabo ang mga bilog at lumulusot ang tap sa laro sa ilalim nito.
 - Naaalala ang puwesto at settings kahit isara ang app.
 
