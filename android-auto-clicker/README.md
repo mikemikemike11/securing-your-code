@@ -7,16 +7,23 @@ Auto clicker para sa Android, kagaya ng mga nasa Play Store: may **floating pane
 | Button | Gawa |
 |--------|------|
 | ⠿ | Hilahin para ilipat ang panel |
-| ▶ / ■ | Simulan / ihinto ang pag-tap. Ang maliit na numero sa ilalim ay ang kasalukuyang ikot |
+| ▶ / ■ | Simulan / ihinto ang pag-tap. Ang maliit na numero sa ilalim ay ang kabuuang bilang ng tap |
 | ＋ | Magdagdag ng target (pulang bilog na may numero). Hilahin ito sa puwestong ita-tap |
 | － | Burahin ang huling target |
-| ⚙ | Kailan titigil: tuloy-tuloy, ilang ikot, o ilang minuto. Puwede ring itakda ang hintay ng lahat ng target nang sabay |
+| ⚙ | Kailan titigil: tuloy-tuloy, ilang tap, o ilang minuto. Puwede ring itakda ang oras ng lahat ng target nang sabay |
 | ✕ | Isara ang panel |
 
 - **I-tap ang isang target** para itakda ang sarili nitong:
-  - **Hintay (ms)**: ilang millisecond bago lumipat sa susunod na target
+  - **Pindutin bawat**: gaano kadalas, sa ms, segundo o minuto. Makikita ito sa ilalim ng numero ng bilog, hal. `5m`.
   - **Tagal ng pindot (ms)**: taasan ito, hal. 800, para sa long-press
-- Sunud-sunod ang pag-tap: 1 → 2 → 3 → balik sa 1. Isang ikot ang isang buong pasada sa lahat.
+- **May sariling oras ang bawat target.** Halimbawa:
+  - #1 bawat 1 segundo: pindot nang pindot
+  - #2 bawat 5 minuto
+  - #3 bawat 4 na minuto
+
+  Tuloy-tuloy si #1. Kapag oras na ni #2 o #3, sisingit sila nang isang tap, tapos tuloy ulit si #1. Hindi naghihintayan ang mga target.
+- Pagka-start, isang beses munang pipindutin ang lahat, at nauuna ang pinakamadalang.
+- Kapag sabay na umabot sa oras ang dalawang target, ang mas madalang ang mauuna.
 - Habang tumatakbo, lumalabo ang mga bilog at lumulusot ang tap sa laro sa ilalim nito.
 - Naaalala ang puwesto at settings kahit isara ang app.
 
@@ -42,7 +49,7 @@ cd android-auto-clicker
 ## Mga file
 
 - `ClickerService.kt`: floating panel, mga target, editor, at ang mismong pag-tap (`dispatchGesture`)
-- `SequenceRunner.kt`: pagkakasunod-sunod at timing ng mga tap, at kailan titigil
+- `SequenceRunner.kt`: sariling oras ng bawat target, kung sino ang susunod, at kailan titigil
 - `Model.kt`: mga target at settings, at kung paano sine-save
 - `MainActivity.kt`: setup screen
 

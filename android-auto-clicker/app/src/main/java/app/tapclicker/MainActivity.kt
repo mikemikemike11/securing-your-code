@@ -55,9 +55,11 @@ class MainActivity : Activity() {
             text = """
                 Paano gamitin:
                 • ＋  magdagdag ng target. Hilahin ang bilog sa puwestong ita-tap.
-                • I-tap ang bilog para itakda ang sarili nitong hintay at tagal ng pindot.
-                • ▶  simulan. Ita-tap ang 1 → 2 → 3 … tapos uulit.  ■  ihinto.
-                • ⚙  kailan titigil (tuloy-tuloy, ilang ikot, o ilang minuto).
+                • I-tap ang bilog para itakda kung gaano kadalas ito pipindutin
+                  (hal. bawat 1 segundo, o bawat 5 minuto) at tagal ng pindot.
+                • ▶  simulan. May sariling oras ang bawat target: kapag oras na ng
+                  isa, sisingit siya, tapos tuloy ulit ang iba.  ■  ihinto.
+                • ⚙  kailan titigil (tuloy-tuloy, ilang tap, o ilang minuto).
                 • ⠿  hilahin para ilipat ang panel.  ✕  isara.
 
                 Kung naka-gray ang switch sa Accessibility (Android 13+): pumunta sa

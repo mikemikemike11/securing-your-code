@@ -13,6 +13,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -117,7 +120,7 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
             val loc = IntArray(2)
             view.getLocationOnScreen(loc)
             val t = config.targets[i]
-            TapStep(loc[0] + view.width / 2f, loc[1] + view.height / 2f, t.holdMs, t.delayMs)
+            TapStep(loc[0] + view.width / 2f, loc[1] + view.height / 2f, t.holdMs, t.intervalMs)
         }
         // Let taps pass through the markers to the game underneath.
         setMarkersTouchable(false)
@@ -125,7 +128,7 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
         playButton.setTextColor(Color.parseColor("#FF5252"))
         runner = SequenceRunner(
             steps, config.stop, this, this, SystemClock::elapsedRealtime,
-            onStep = { _, cycle -> countLabel.text = (cycle + 1).toString() },
+            onTap = { _, total -> countLabel.text = total.toString() },
             onFinished = { handler.post { onRunEnded() } },
         ).also { it.start() }
     }
@@ -226,16 +229,28 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
     private fun removeTarget(index: Int) {
         config.targets.removeAt(index)
         wm.removeView(markers.removeAt(index).first)
-        markers.forEachIndexed { i, (v, _) -> v.text = (i + 1).toString() }
+        refreshMarkers()
         save()
     }
+
+    /** Marker shows its number and, smaller, how often it taps (e.g. "2" / "5m"). */
+    private fun markerText(index: Int): CharSequence {
+        val number = (index + 1).toString()
+        val every = formatInterval(config.targets[index].intervalMs)
+        return SpannableString("$number\n$every").apply {
+            setSpan(RelativeSizeSpan(0.7f), number.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    private fun refreshMarkers() = markers.forEachIndexed { i, (v, _) -> v.text = markerText(i) }
 
     @SuppressLint("SetTextI18n")
     private fun addMarker(index: Int, t: Target) {
         val p = overlayParams(t.x, t.y)
         val view = TextView(this).apply {
-            text = (index + 1).toString()
-            textSize = 16f
+            text = markerText(index)
+            textSize = 15f
+            setLineSpacing(0f, 0.85f)
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -265,20 +280,29 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
     private fun openTargetEditor(index: Int) {
         if (index < 0 || isRunning) return
         val t = config.targets[index]
-        val delay = numberField(t.delayMs.toString())
+        val unit = TimeUnitChoice.bestFor(t.intervalMs)
+        val every = numberField(unit.format(t.intervalMs), decimal = true)
+        val units = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        val unitButtons = TimeUnitChoice.entries.associateWith { radio(it.label).also(units::addView) }
+        units.check(unitButtons.getValue(unit).id)
         val hold = numberField(t.holdMs.toString())
         showEditor("Target #${index + 1}") { form ->
-            form.addView(label("Hintay pagkatapos mag-tap (ms)"))
-            form.addView(delay)
+            form.addView(label("Pindutin bawat:"))
+            form.addView(every)
+            form.addView(units)
+            form.addView(label("Sariling oras ito ng target. Kapag oras na niya, sisingit siya, tapos tuloy ulit ang iba."))
             form.addView(label("Tagal ng pindot (ms) — taasan para sa long-press"))
             form.addView(hold)
             form.addView(buttonRow(
                 "Burahin" to { removeTarget(index); closeEditor() },
                 "Kanselahin" to { closeEditor() },
                 "I-save" to {
-                    t.delayMs = (delay.text.toString().toLongOrNull() ?: t.delayMs).coerceAtLeast(Target.MIN_DELAY_MS)
+                    val chosen = unitButtons.entries.first { it.value.id == units.checkedRadioButtonId }.key
+                    t.intervalMs = (chosen.toMs(every.text.toString()) ?: t.intervalMs)
+                        .coerceAtLeast(Target.MIN_INTERVAL_MS)
                     t.holdMs = (hold.text.toString().toLongOrNull() ?: t.holdMs)
                         .coerceIn(Target.MIN_HOLD_MS, Target.MAX_HOLD_MS)
+                    refreshMarkers()
                     save()
                     closeEditor()
                 },
@@ -290,38 +314,39 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
         val s = config.stop
         val group = RadioGroup(this)
         val forever = radio("Tuloy-tuloy hanggang pindutin ang ■")
-        val cycles = radio("Ilang ikot (lahat ng target = 1 ikot):")
+        val taps = radio("Pagkatapos ng ilang tap (lahat ng target):")
         val minutes = radio("Ilang minuto:")
-        listOf(forever, cycles, minutes).forEach { group.addView(it) }
-        group.check(when (s.mode) { StopMode.FOREVER -> forever.id; StopMode.CYCLES -> cycles.id; StopMode.MINUTES -> minutes.id })
-        val cyclesField = numberField(s.cycles.toString())
+        listOf(forever, taps, minutes).forEach { group.addView(it) }
+        group.check(when (s.mode) { StopMode.FOREVER -> forever.id; StopMode.TAPS -> taps.id; StopMode.MINUTES -> minutes.id })
+        val tapsField = numberField(s.taps.toString())
         val minutesField = numberField(s.minutes.toString())
-        val allDelay = numberField("").apply { hint = "hal. 300" }
+        val allEvery = numberField("", decimal = true).apply { hint = "hal. 1 o 0.5" }
 
         showEditor("Settings") { form ->
             form.addView(label("Kailan titigil"))
             form.addView(group)
-            form.addView(label("Bilang ng ikot"))
-            form.addView(cyclesField)
+            form.addView(label("Bilang ng tap"))
+            form.addView(tapsField)
             form.addView(label("Bilang ng minuto"))
             form.addView(minutesField)
-            form.addView(label("Itakda ang hintay ng LAHAT ng target (ms) — opsyonal"))
-            form.addView(allDelay)
+            form.addView(label("Itakda ang \"pindutin bawat\" ng LAHAT ng target (segundo) — opsyonal"))
+            form.addView(allEvery)
             form.addView(buttonRow(
                 "Kanselahin" to { closeEditor() },
                 "I-save" to {
                     val mode = when (group.checkedRadioButtonId) {
-                        cycles.id -> StopMode.CYCLES
+                        taps.id -> StopMode.TAPS
                         minutes.id -> StopMode.MINUTES
                         else -> StopMode.FOREVER
                     }
                     config.stop = StopRule(
                         mode,
-                        (cyclesField.text.toString().toIntOrNull() ?: s.cycles).coerceAtLeast(1),
+                        (tapsField.text.toString().toIntOrNull() ?: s.taps).coerceAtLeast(1),
                         (minutesField.text.toString().toIntOrNull() ?: s.minutes).coerceAtLeast(1),
                     )
-                    allDelay.text.toString().toLongOrNull()?.let { d ->
-                        config.targets.forEach { it.delayMs = d.coerceAtLeast(Target.MIN_DELAY_MS) }
+                    TimeUnitChoice.SECONDS.toMs(allEvery.text.toString())?.let { ms ->
+                        config.targets.forEach { it.intervalMs = ms.coerceAtLeast(Target.MIN_INTERVAL_MS) }
+                        refreshMarkers()
                     }
                     save()
                     closeEditor()
@@ -365,9 +390,9 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
         setPadding(0, dp(12), 0, dp(2))
     }
 
-    private fun numberField(value: String) = EditText(this).apply {
+    private fun numberField(value: String, decimal: Boolean = false) = EditText(this).apply {
         setText(value)
-        inputType = InputType.TYPE_CLASS_NUMBER
+        inputType = InputType.TYPE_CLASS_NUMBER or (if (decimal) InputType.TYPE_NUMBER_FLAG_DECIMAL else 0)
         setTextColor(Color.WHITE)
         setHintTextColor(Color.GRAY)
         setSelectAllOnFocus(true)

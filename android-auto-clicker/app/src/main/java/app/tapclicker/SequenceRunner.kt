@@ -1,7 +1,7 @@
 package app.tapclicker
 
 /** A resolved tap: screen coordinates of the spot's centre plus its timing. */
-data class TapStep(val x: Float, val y: Float, val holdMs: Long, val delayMs: Long)
+data class TapStep(val x: Float, val y: Float, val holdMs: Long, val intervalMs: Long)
 
 interface Tapper {
     /** Press at (x, y) for holdMs, then call onDone exactly once. */
@@ -14,8 +14,13 @@ interface Scheduler {
 }
 
 /**
- * Taps each step in order (1, 2, 3, then back to 1), waiting each step's own
- * delay after its tap, until the stop rule is met or stop() is called.
+ * Every spot runs on its own timer: it is tapped every intervalMs, independent
+ * of the others. Only one tap can happen at a time, so when a spot comes due
+ * while another is pressing, it goes next. If several are due together, the
+ * one that has waited longest goes first, and on a tie the one with the
+ * longest interval (the rarer tap) wins.
+ *
+ * All spots are tapped once at start, rarest first.
  */
 class SequenceRunner(
     private val steps: List<TapStep>,
@@ -23,17 +28,15 @@ class SequenceRunner(
     private val tapper: Tapper,
     private val scheduler: Scheduler,
     private val clock: () -> Long,
-    private val onStep: (index: Int, cycle: Int) -> Unit = { _, _ -> },
+    private val onTap: (index: Int, total: Long) -> Unit = { _, _ -> },
     private val onFinished: () -> Unit = {},
 ) {
     var running = false
         private set
-    var cycle = 0
-        private set
     var tapsDone = 0L
         private set
 
-    private var index = 0
+    private var nextDue = LongArray(0)
     private var startedAt = 0L
     private var generation = 0
 
@@ -41,11 +44,10 @@ class SequenceRunner(
         if (running || steps.isEmpty()) return
         running = true
         generation++
-        index = 0
-        cycle = 0
         tapsDone = 0
         startedAt = clock()
-        step(generation)
+        nextDue = LongArray(steps.size) { startedAt }
+        tick(generation)
     }
 
     fun stop() {
@@ -56,29 +58,51 @@ class SequenceRunner(
         onFinished()
     }
 
-    private fun limitReached(): Boolean = when (rule.mode) {
+    private fun deadline(): Long? =
+        if (rule.mode == StopMode.MINUTES) startedAt + rule.minutes * 60_000L else null
+
+    private fun limitReached(now: Long): Boolean = when (rule.mode) {
         StopMode.FOREVER -> false
-        StopMode.CYCLES -> cycle >= rule.cycles
-        StopMode.MINUTES -> clock() - startedAt >= rule.minutes * 60_000L
+        StopMode.TAPS -> tapsDone >= rule.taps
+        StopMode.MINUTES -> now >= deadline()!!
     }
 
-    private fun step(gen: Int) {
+    /** Index of the spot that should be tapped next. */
+    private fun pickNext(): Int {
+        var best = 0
+        for (i in 1 until steps.size) {
+            val earlier = nextDue[i] < nextDue[best]
+            val tieButRarer = nextDue[i] == nextDue[best] && steps[i].intervalMs > steps[best].intervalMs
+            if (earlier || tieButRarer) best = i
+        }
+        return best
+    }
+
+    private fun tick(gen: Int) {
         if (gen != generation || !running) return
-        if (limitReached()) {
+        val now = clock()
+        if (limitReached(now)) {
             stop()
             return
         }
-        val s = steps[index]
-        onStep(index, cycle)
+        val i = pickNext()
+        if (nextDue[i] > now) {
+            // Nothing due yet: sleep until the next spot (or the time limit).
+            var wake = nextDue[i]
+            deadline()?.let { if (it < wake) wake = it }
+            scheduler.schedule(wake - now) { tick(gen) }
+            return
+        }
+        val s = steps[i]
         tapper.tap(s.x, s.y, s.holdMs) {
             if (gen != generation) return@tap
             tapsDone++
-            index++
-            if (index == steps.size) {
-                index = 0
-                cycle++
-            }
-            scheduler.schedule(s.delayMs) { step(gen) }
+            onTap(i, tapsDone)
+            // Keep each spot on its own steady beat; if it fell behind while
+            // others were tapping, it is simply due again right away.
+            val after = clock()
+            nextDue[i] = (nextDue[i] + s.intervalMs).coerceAtLeast(after)
+            tick(gen)
         }
     }
 }
