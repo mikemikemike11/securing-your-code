@@ -8,12 +8,17 @@ import org.junit.Test
 /** Runs everything on a fake clock so the tests are instant and exact. */
 private class FakeWorld : Tapper, Scheduler {
     var now = 0L
-    val taps = mutableListOf<Pair<Float, Long>>() // spot id (x), time of tap
+    val taps = mutableListOf<Pair<Float, Long>>() // spot id (x), time of tap that landed
+    val attempts = mutableListOf<Pair<Float, Long>>() // every try, including cancelled ones
+    /** Spot ids whose next tap the system will cancel (e.g. the user touched the screen). */
+    val cancelNext = mutableListOf<Float>()
     private val queue = mutableListOf<Pair<Long, () -> Unit>>()
 
-    override fun tap(x: Float, y: Float, holdMs: Long, onDone: () -> Unit) {
-        taps += x to now
-        schedule(holdMs, onDone)
+    override fun tap(x: Float, y: Float, holdMs: Long, onDone: (landed: Boolean) -> Unit) {
+        attempts += x to now
+        val landed = !cancelNext.remove(x)
+        if (landed) taps += x to now
+        schedule(holdMs) { onDone(landed) }
     }
 
     override fun schedule(delayMs: Long, block: () -> Unit) {
@@ -81,6 +86,29 @@ class SequenceRunnerTest {
         assertEquals(6, w.tapsOf(2f).size)
         // Each tap of spot 2 lands on its own 1 s beat, at most one press (50 ms) late.
         assertTrue(w.tapsOf(2f).toString(), w.tapsOf(2f).withIndex().all { (k, t) -> t - k * 1_000L in 0..50 })
+    }
+
+    @Test
+    fun cancelledRareTapIsRetriedInsteadOfWaitingAFullInterval() {
+        val w = FakeWorld()
+        runner(w, listOf(step(1, 1_000), step(2, 5 * 60_000L))).start()
+        w.runUntil(5 * 60_000L - 1)
+        w.cancelNext += 2f // spot 2's 5-minute tap gets cancelled
+        w.runUntil(5 * 60_000L + 1_000)
+        assertEquals(listOf(0L, 5 * 60_000L), w.attempts.filter { it.first == 2f }.map { it.second }.take(2))
+        val landed = w.tapsOf(2f)
+        assertEquals(2, landed.size)
+        assertTrue("retried at ${landed[1]}", landed[1] in 5 * 60_000L + 1..5 * 60_000L + 300)
+    }
+
+    @Test
+    fun cancelledTapsAreNotCountedTowardTheTapLimit() {
+        val w = FakeWorld()
+        w.cancelNext += listOf(1f, 1f)
+        runner(w, listOf(step(1, 100)), StopRule(StopMode.TAPS, taps = 3)).start()
+        w.runUntil(Long.MAX_VALUE)
+        assertEquals(3, w.taps.size)
+        assertEquals(5, w.attempts.size)
     }
 
     @Test

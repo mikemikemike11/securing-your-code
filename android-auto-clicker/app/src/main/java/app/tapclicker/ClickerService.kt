@@ -86,18 +86,19 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
 
     // ---- Tapper / Scheduler ----------------------------------------------
 
-    override fun tap(x: Float, y: Float, holdMs: Long, onDone: () -> Unit) {
+    override fun tap(x: Float, y: Float, holdMs: Long, onDone: (landed: Boolean) -> Unit) {
         var called = false
-        val done = { if (!called) { called = true; onDone() } }
+        val done = { landed: Boolean -> if (!called) { called = true; onDone(landed) } }
         val path = Path().apply { moveTo(x, y) }
         val gesture = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(path, 0, holdMs))
             .build()
         val sent = dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(g: GestureDescription?) = done()
-            override fun onCancelled(g: GestureDescription?) = done()
+            override fun onCompleted(g: GestureDescription?) = done(true)
+            // Android cancels an injected tap when a real touch happens at the same time.
+            override fun onCancelled(g: GestureDescription?) = done(false)
         }, handler)
-        if (!sent) schedule(holdMs, done)
+        if (!sent) schedule(holdMs) { done(false) }
     }
 
     override fun schedule(delayMs: Long, block: () -> Unit) {
@@ -158,6 +159,7 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
 
     // ---- panel -----------------------------------------------------------
 
+    @SuppressLint("ClickableViewAccessibility")
     fun showPanel() {
         if (panel != null) return
         val p = overlayParams(prefs().getInt(KEY_PANEL_X, 0), prefs().getInt(KEY_PANEL_Y, dp(160)))
@@ -179,7 +181,12 @@ class ClickerService : AccessibilityService(), Tapper, Scheduler {
         box.addView(iconButton("－") { if (!isRunning) removeLastTarget() })
         box.addView(iconButton("⚙") { if (!isRunning) openSettings() })
         box.addView(iconButton("✕") { hidePanel() })
-        playButton.setOnClickListener { toggleRun() }
+        // React on touch-down, not on click: a click needs the finger to lift, and
+        // while taps are firing Android cancels the user's touch before that happens.
+        playButton.setOnTouchListener { _, e ->
+            if (e.actionMasked == MotionEvent.ACTION_DOWN) toggleRun()
+            true
+        }
 
         makeDraggable(handle, box, p, onClick = null) {
             prefs().edit().putInt(KEY_PANEL_X, p.x).putInt(KEY_PANEL_Y, p.y).apply()
